@@ -31,10 +31,19 @@ else
     export SISO_PATH="${_src_dir}/third_party/siso/cipd/siso"
 
     set +e
-    timeout -k 5m -s INT "${_task_timeout}"s \
-        "${_src_dir}/third_party/depot_tools/autoninja.py" \
-        -C out/Default chrome chromedriver
-    rc=$?
+    if [ -n "${SISO_REAPI_ADDRESS:-}" ]; then
+        timeout -k 5m -s INT "${_task_timeout}"s \
+            "${_src_dir}/third_party/depot_tools/autoninja.py" \
+            -C out/Default chrome chromedriver
+        rc=$?
+    else
+        # Use classic ninja for tar-cached multi-part GHA builds so incremental
+        # progress (.ninja_log/.ninja_deps + POSIX nanosecond mtimes) resumes
+        # cleanly across build_part jobs without Siso fs_state invalidation.
+        timeout -k 5m -s INT "${_task_timeout}"s \
+            ninja -j "$(nproc)" -C out/Default chrome chromedriver
+        rc=$?
+    fi
     set -e
 
     if [ "${_gha_final}" != "true" ] && [ "$rc" -eq 124 ]; then
